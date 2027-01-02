@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import tempfile
 from unittest.mock import MagicMock, patch
 
@@ -492,7 +493,7 @@ class TestCreateRepl:
             MockRepl.return_value = MagicMock()
             with patch.dict(os.environ, env):
                 eng._create_repl()
-        return MockRepl.call_args[0][0]
+        return [MockRepl.call_args[0][0], *MockRepl.call_args[1].get("args", [])]
 
     def test_includes_no_gui_flag(self, mock_engine):
         assert "--no-gui" in self._repl_cmd(mock_engine)
@@ -539,6 +540,26 @@ class TestCreateRepl:
     def test_appends_octave_cli_options_env_var(self, mock_engine):
         cmd = self._repl_cmd(mock_engine, OCTAVE_CLI_OPTIONS="--no-gui")
         assert "--no-gui" in cmd
+
+    @pytest.mark.parametrize(
+        ("executable", "command_line"),
+        [
+            (
+                '"C:/Program Files/GNU Octave/octave-cli.exe"',
+                '"C:/Program Files/GNU Octave/octave-cli.exe" --no-gui',
+            ),
+            (
+                "C:/Program Files (x86)/Octave/octave-cli.exe",
+                "C:/Program Files (x86)/Octave/octave-cli.exe --no-gui",
+            ),
+        ],
+    )
+    def test_no_posix_quotes_in_windows_command_line(
+        self, mock_engine, executable, command_line
+    ):
+        mock_engine._executable = executable
+        argv = self._repl_cmd(mock_engine)
+        assert subprocess.list2cmdline(argv).startswith(command_line)
 
     def test_appends_instance_cli_options(self, mock_engine):
         mock_engine.cli_options = "--no-gui"
