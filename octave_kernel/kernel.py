@@ -600,13 +600,19 @@ class OctaveEngine:
 
     def _create_repl(self) -> REPLWrapper:
         """Create the REPLWrapper for Octave."""
-        cmd = self.executable
         # Interactive mode prevents crashing on Windows on syntax errors.
         # Delay sourcing the "~/.octaverc" file in case it displays a pager.
-        cmd += " --no-gui --interactive --quiet --no-init-file --no-line-editing "
+        options = "--no-gui --interactive --quiet --no-init-file --no-line-editing "
 
         # Add cli options provided by the user.
-        cmd += os.environ.get("OCTAVE_CLI_OPTIONS", self.cli_options)
+        options += os.environ.get("OCTAVE_CLI_OPTIONS", self.cli_options)
+
+        # Pass an argument list. Given a single string, metakernel splits it with
+        # non-POSIX rules on Windows and keeps the quotes that shlex.join added.
+        command, *args = [
+            *shlex.split(self.executable),
+            *shlex.split(options, posix=os.name == "posix"),
+        ]
 
         orig_prompt = u("octave.*>")
         change_prompt = u("PS1('{0}'); PS2('{1}')")
@@ -615,11 +621,12 @@ class OctaveEngine:
         os.environ["TERM"] = "dumb"
 
         repl = REPLWrapper(
-            cmd,
+            command,
             orig_prompt,
             change_prompt,
             stdin_prompt_regex=STDIN_PROMPT_REGEX,
             force_prompt_on_continuation=True,
+            args=args,
         )
         if os.name == "nt":
             repl.child.crlf = "\n"
